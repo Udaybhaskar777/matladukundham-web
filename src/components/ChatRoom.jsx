@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Zap, Settings, Image, Hash, Hand, Dices, ArrowUp,
+  Zap, Image, Hash, Hand, Dices, ArrowUp,
   AlertTriangle, Sparkles, Check
 } from 'lucide-react';
 import { supabase, getClientIpAndCheckBan, cleanMessageText } from '../lib/supabase';
@@ -59,9 +59,6 @@ export default function ChatRoom({
   const [myPollPick, setMyPollPick] = useState(null);
   const [strangerPollPick, setStrangerPollPick] = useState(null);
 
-  // Ghost Auto-Skip countdown
-  const [ghostSeconds, setGhostSeconds] = useState(null);
-
   // Refs for stable closures
   const channelRef = useRef(null);
   const queueChannelRef = useRef(null);
@@ -77,19 +74,15 @@ export default function ChatRoom({
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isTyping, activePoll]);
 
-  // Reset Ghost Timer whenever stranger interacts
+  // Reset Inactivity Timer whenever either user interacts (5 minutes = 300 seconds)
   const resetGhostTimer = () => {
     if (ghostTimerRef.current) clearInterval(ghostTimerRef.current);
-    setGhostSeconds(null);
     let idle = 0;
     ghostTimerRef.current = setInterval(() => {
       idle++;
-      if (idle >= 35 && idle < 40) {
-        setGhostSeconds(40 - idle);
-      } else if (idle >= 40) {
+      if (idle >= 300) {
         clearInterval(ghostTimerRef.current);
-        setGhostSeconds(null);
-        addSystemMsg('👻 Stranger was inactive for 40s. Auto-skipping to next active user...');
+        addSystemMsg('👻 Room inactive for 5 minutes. Moving to next stranger...');
         setTimeout(() => handleNextStranger(), 800);
       }
     }, 1000);
@@ -97,7 +90,6 @@ export default function ChatRoom({
 
   const stopGhostTimer = () => {
     if (ghostTimerRef.current) clearInterval(ghostTimerRef.current);
-    setGhostSeconds(null);
   };
 
   const addSystemMsg = (htmlText) => {
@@ -275,6 +267,7 @@ export default function ChatRoom({
         ]);
       })
       .on('broadcast', { event: 'game-start' }, ({ payload }) => {
+        resetGhostTimer();
         if (payload.type === 'ttt') {
           setTttBoard(Array(9).fill(null));
           setTttTurn('X');
@@ -368,6 +361,7 @@ export default function ChatRoom({
     const clean = cleanMessageText(raw.trim());
     if (!clean || !channelRef.current || status !== 'connected') return;
 
+    resetGhostTimer();
     setMessages((prev) => [
       ...prev,
       { id: Date.now() + Math.random(), type: 'text', sender: 'me', senderName: myNickname, text: clean }
@@ -395,6 +389,7 @@ export default function ChatRoom({
 
   const handleSelectGif = async (url) => {
     if (!channelRef.current || status !== 'connected') return;
+    resetGhostTimer();
     setShowGifVault(false);
     setMessages((prev) => [
       ...prev,
@@ -422,6 +417,7 @@ export default function ChatRoom({
 
   const triggerVibePoll = () => {
     if (!channelRef.current || status !== 'connected') return;
+    resetGhostTimer();
     const poll = VIBE_POLLS[Math.floor(Math.random() * VIBE_POLLS.length)];
     setActivePoll(poll);
     setMyPollPick(null);
@@ -431,12 +427,14 @@ export default function ChatRoom({
 
   const voteVibePoll = (choice) => {
     if (myPollPick || !channelRef.current) return;
+    resetGhostTimer();
     setMyPollPick(choice);
     channelRef.current.send({ type: 'broadcast', event: 'vibe-vote', payload: { choice } });
   };
 
   const inviteGame = (type) => {
     if (!channelRef.current || status !== 'connected') return;
+    resetGhostTimer();
     const label = type === 'ttt' ? 'Tic-Tac-Toe' : 'Rock-Paper-Scissors';
     setMessages((prev) => [
       ...prev,
@@ -446,6 +444,7 @@ export default function ChatRoom({
   };
 
   const acceptInvite = (msgId, type) => {
+    resetGhostTimer();
     setMessages((prev) => prev.filter((m) => m.id !== msgId));
     if (type === 'ttt') {
       setTttBoard(Array(9).fill(null));
@@ -505,26 +504,19 @@ export default function ChatRoom({
           <Zap className="w-4 h-4 fill-rose-600" /> Matladukundham
         </button>
 
-        <div className="flex items-center gap-3">
-          {ghostSeconds !== null && (
-            <span className="text-[11px] font-bold text-amber-500 bg-amber-500/10 px-2.5 py-1 rounded-full animate-pulse">
-              👻 Auto-skip in {ghostSeconds}s
-            </span>
-          )}
-          <div className="flex items-center gap-1.5 text-xs font-bold">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                status === 'connected'
-                  ? 'bg-emerald-500 animate-pulse'
-                  : status === 'looking'
-                  ? 'bg-amber-500 animate-ping'
-                  : 'bg-rose-500'
-              }`}
-            />
-            <span className={status === 'connected' ? 'text-emerald-500' : 'text-zinc-400'}>
-              {status === 'connected' ? `With ${strangerName}` : status === 'looking' ? 'Searching...' : 'Disconnected'}
-            </span>
-          </div>
+        <div className="flex items-center gap-1.5 text-xs font-bold">
+          <span
+            className={`w-2 h-2 rounded-full ${
+              status === 'connected'
+                ? 'bg-emerald-500 animate-pulse'
+                : status === 'looking'
+                ? 'bg-amber-500 animate-ping'
+                : 'bg-rose-500'
+            }`}
+          />
+          <span className={status === 'connected' ? 'text-emerald-500' : 'text-zinc-400'}>
+            {status === 'connected' ? `With ${strangerName}` : status === 'looking' ? 'Searching...' : 'Disconnected'}
+          </span>
         </div>
       </div>
 
@@ -627,6 +619,7 @@ export default function ChatRoom({
           board={tttBoard}
           turn={tttTurn}
           onMakeMove={(idx) => {
+            resetGhostTimer();
             const next = [...tttBoard];
             next[idx] = mySymbol;
             setTttBoard(next);
@@ -660,6 +653,7 @@ export default function ChatRoom({
           myChoice={myRps}
           strangerChoice={strangerRps}
           onSelectChoice={(choice) => {
+            resetGhostTimer();
             setMyRps(choice);
             channelRef.current?.send({ type: 'broadcast', event: 'rps-move', payload: { choice } });
           }}
@@ -683,7 +677,10 @@ export default function ChatRoom({
       <footer className="border-t border-zinc-200 dark:border-zinc-800 p-3 space-y-2.5 shrink-0 bg-white dark:bg-zinc-900">
         <div className="flex gap-2 overflow-x-auto pb-0.5">
           <button
-            onClick={() => setShowGifVault(!showGifVault)}
+            onClick={() => {
+              resetGhostTimer();
+              setShowGifVault(!showGifVault);
+            }}
             className="bg-zinc-100 dark:bg-zinc-800 hover:bg-rose-500/15 hover:text-rose-600 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <Image className="w-3.5 h-3.5" /> GIF
@@ -724,6 +721,7 @@ export default function ChatRoom({
             value={inputText}
             onChange={(e) => {
               setInputText(e.target.value);
+              resetGhostTimer();
               channelRef.current?.send({ type: 'broadcast', event: 'typing', payload: { sender: myUserId } });
             }}
             onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
