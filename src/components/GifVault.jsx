@@ -42,18 +42,17 @@ export default function GifVault({ onSelectGif, onClose }) {
   }, [query, mode]);
 
   return (
-    <div className="absolute bottom-36 left-3 right-3 h-80 bg-white dark:bg-zinc-900 border-2 border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl z-50 flex flex-col p-3">
+    <div className="absolute bottom-32 sm:bottom-36 left-2 right-2 sm:left-3 sm:right-3 h-64 sm:h-80 max-h-[45dvh] bg-white dark:bg-zinc-900 border-2 border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl z-50 flex flex-col p-2.5 sm:p-3">
       {/* Top Search & Close */}
-      <div className="flex items-center gap-2 mb-2">
+      <div className="flex items-center gap-2 mb-2 shrink-0">
         <div className="relative flex-1">
           <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-2.5" />
           <input
             type="text"
-            autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search anything (brahmi, telugu, laugh, hi)..."
-            className="w-full pl-8 pr-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-xs outline-none focus:border-rose-600"
+            placeholder="Search (brahmi, telugu, laugh, hi)..."
+            className="w-full pl-8 pr-3 py-1.5 sm:py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-xs outline-none focus:border-rose-600"
           />
         </div>
         <button
@@ -66,13 +65,13 @@ export default function GifVault({ onSelectGif, onClose }) {
       </div>
 
       {/* GIFs vs Stickers Switcher + Quick Chips */}
-      <div className="flex gap-1.5 mb-2 overflow-x-auto pb-0.5">
+      <div className="flex gap-1.5 mb-2 overflow-x-auto pb-0.5 shrink-0 no-scrollbar">
         {['gifs', 'stickers'].map((tab) => (
           <button
             key={tab}
             type="button"
             onClick={() => setMode(tab)}
-            className={`px-3 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-wide cursor-pointer transition shrink-0 ${
+            className={`px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide cursor-pointer transition shrink-0 ${
               mode === tab
                 ? 'bg-rose-600 text-white'
                 : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
@@ -86,7 +85,7 @@ export default function GifVault({ onSelectGif, onClose }) {
             key={chip}
             type="button"
             onClick={() => setQuery(chip)}
-            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800/70 text-zinc-500 hover:text-rose-600 cursor-pointer shrink-0"
+            className="px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800/70 text-zinc-500 hover:text-rose-600 cursor-pointer shrink-0"
           >
             {chip}
           </button>
@@ -99,17 +98,17 @@ export default function GifVault({ onSelectGif, onClose }) {
           Fetching live {mode}...
         </div>
       ) : items.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center text-xs text-zinc-400">
+        <div className="flex-1 flex items-center justify-center text-xs text-zinc-400 text-center px-2">
           No {mode} found for "{query}". Try another keyword!
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto grid grid-cols-3 sm:grid-cols-4 gap-2">
+        <div className="flex-1 overflow-y-auto grid grid-cols-3 sm:grid-cols-4 gap-1.5 sm:gap-2">
           {items.map((url, idx) => (
             <button
               key={`${url}-${idx}`}
               type="button"
               onClick={() => onSelectGif(url)}
-              className="cursor-pointer overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:ring-2 ring-rose-600 transition h-20 flex items-center justify-center"
+              className="cursor-pointer overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:ring-2 ring-rose-600 transition h-16 sm:h-20 flex items-center justify-center"
             >
               <img
                 src={url}
