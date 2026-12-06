@@ -1,61 +1,126 @@
-import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Search } from 'lucide-react';
 
-const MEME_VAULT = [
-  { title: 'Brahmi Shock', url: 'https://media.tenor.com/images/2b7e199d9b6264627ef1a24d52e69fa8/tenor.gif' },
-  { title: 'Brahmi Laugh', url: 'https://media.tenor.com/images/b2e2d86a6358dbb228b3a72df8924b1d/tenor.gif' },
-  { title: 'Ali Confusion', url: 'https://media.tenor.com/images/15858cf09f1bf3cf869399eb2a0be766/tenor.gif' },
-  { title: 'Sunil Dance', url: 'https://media.tenor.com/images/a6c6e75bbd3e6ba1812970a256a42232/tenor.gif' },
-  { title: 'Fire Flame', url: 'https://media.tenor.com/images/7378734267272782e351897d26bbce93/tenor.gif' },
-  { title: 'Clapping Clap', url: 'https://media.tenor.com/images/b18c644d67362a7153b6cb651e065538/tenor.gif' },
-  { title: 'Heart Love', url: 'https://media.tenor.com/images/281fbf2fc4a19b6e828a2a4b8ee76a91/tenor.gif' },
-  { title: 'Facepalm', url: 'https://media.tenor.com/images/993c14a84cebe58d4a6f87498c0b1154/tenor.gif' }
-];
+const GIPHY_API_KEY = 'MD6rWdoJ7SJP70gpWgf4vcW857EURENb';
 
 export default function GifVault({ onSelectGif, onClose }) {
   const [query, setQuery] = useState('');
+  const [mode, setMode] = useState('gifs'); // 'gifs' | 'stickers'
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const filtered = MEME_VAULT.filter((m) =>
-    m.title.toLowerCase().includes(query.toLowerCase().trim())
-  );
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const q = query.trim();
+        const endpoint = q
+          ? `https://api.giphy.com/v1/${mode}/search?api_key=${GIPHY_API_KEY}&q=${encodeURIComponent(q)}&limit=24&rating=pg-13`
+          : `https://api.giphy.com/v1/${mode}/trending?api_key=${GIPHY_API_KEY}&limit=24&rating=pg-13`;
+
+        const res = await fetch(endpoint);
+        const json = await res.json();
+
+        if (active && json?.data) {
+          const urls = json.data
+            .map((g) => g.images?.fixed_height?.url)
+            .filter(Boolean);
+          setItems(urls);
+        }
+      } catch (err) {
+        console.error('GIF load error:', err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }, 300);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query, mode]);
 
   return (
-    <div className="absolute bottom-full left-3 right-3 mb-2 h-72 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl z-40 flex flex-col p-3">
-      <div className="flex justify-between items-center mb-2">
-        <span className="text-xs font-bold">Trending Telugu Reactions</span>
-        <button onClick={onClose} className="text-rose-600 p-1 cursor-pointer">
+    <div className="absolute bottom-36 left-3 right-3 h-80 bg-white dark:bg-zinc-900 border-2 border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl z-50 flex flex-col p-3">
+      {/* Top Search & Close */}
+      <div className="flex items-center gap-2 mb-2">
+        <div className="relative flex-1">
+          <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-2.5" />
+          <input
+            type="text"
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search anything (brahmi, telugu, laugh, hi)..."
+            className="w-full pl-8 pr-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-xs outline-none focus:border-rose-600"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-8 h-8 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-rose-600 flex items-center justify-center cursor-pointer shrink-0"
+        >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <input
-        type="text"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Filter memes (Brahmi, Ali, Laugh, Fire)..."
-        className="w-full px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-xs outline-none mb-2"
-      />
-
-      <div className="flex-1 overflow-y-auto grid grid-cols-3 sm:grid-cols-4 gap-2">
-        {(filtered.length ? filtered : MEME_VAULT).map((g) => (
+      {/* GIFs vs Stickers Switcher + Quick Chips */}
+      <div className="flex gap-1.5 mb-2 overflow-x-auto pb-0.5">
+        {['gifs', 'stickers'].map((tab) => (
           <button
-            key={g.title}
+            key={tab}
             type="button"
-            onClick={() => onSelectGif(g.url)}
-            className="text-center cursor-pointer group"
+            onClick={() => setMode(tab)}
+            className={`px-3 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-wide cursor-pointer transition shrink-0 ${
+              mode === tab
+                ? 'bg-rose-600 text-white'
+                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+            }`}
           >
-            <img
-              src={g.url}
-              alt={g.title}
-              loading="lazy"
-              className="w-full h-20 object-cover rounded-lg group-hover:ring-2 ring-rose-600 transition"
-            />
-            <span className="text-[10px] font-semibold text-zinc-500 block mt-1 truncate">
-              {g.title}
-            </span>
+            {tab}
+          </button>
+        ))}
+        {['Brahmi', 'Telugu', 'Laugh', 'Love', 'Bye'].map((chip) => (
+          <button
+            key={chip}
+            type="button"
+            onClick={() => setQuery(chip)}
+            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800/70 text-zinc-500 hover:text-rose-600 cursor-pointer shrink-0"
+          >
+            {chip}
           </button>
         ))}
       </div>
+
+      {/* Results Grid */}
+      {loading ? (
+        <div className="flex-1 flex items-center justify-center text-xs text-zinc-400 font-semibold">
+          Fetching live {mode}...
+        </div>
+      ) : items.length === 0 ? (
+        <div className="flex-1 flex items-center justify-center text-xs text-zinc-400">
+          No {mode} found for "{query}". Try another keyword!
+        </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto grid grid-cols-3 sm:grid-cols-4 gap-2">
+          {items.map((url, idx) => (
+            <button
+              key={`${url}-${idx}`}
+              type="button"
+              onClick={() => onSelectGif(url)}
+              className="cursor-pointer overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:ring-2 ring-rose-600 transition h-20 flex items-center justify-center"
+            >
+              <img
+                src={url}
+                alt=""
+                loading="lazy"
+                className={`w-full h-full ${mode === 'stickers' ? 'object-contain p-1' : 'object-cover'}`}
+              />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
