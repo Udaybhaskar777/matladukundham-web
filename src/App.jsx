@@ -21,8 +21,10 @@ import {
 import { api } from "./api";
 import { Feedback, Admin } from "./Feedback";
 import { Centre, Game } from "./Games";
-import GifVault from "./components/GifVault";
+
 import { playChime } from "./lib/audioHaptics";
+const GIPHY_KEY =
+  import.meta.env.VITE_GIPHY_KEY?.trim() || "MD6rWdoJ7SJP70gpWgf4vcW857EURENb";
 export default function App() {
   return location.pathname.startsWith("/admin") ? <Admin /> : <Chat />;
 }
@@ -637,22 +639,9 @@ function Chat() {
                   >
                     Start a poll
                   </button>
-                  {import.meta.env.VITE_GIPHY_KEY && (
-                    <button onClick={() => open("gif")}>GIFs & stickers</button>
-                  )}
-                  <div className="row">
-                    {["👋", "😂", "❤️", "✨", "😅", "😊"].map((x) => (
-                      <button
-                        key={x}
-                        onClick={() => {
-                          type(msg + x);
-                          open("");
-                        }}
-                      >
-                        {x}
-                      </button>
-                    ))}
-                  </div>
+                  <button onClick={() => open("gif")}>
+                    GIFs &amp; Stickers
+                  </button>
                   {theme}
                 </>
               )}
@@ -701,5 +690,162 @@ function Chat() {
         </div>
       )}
     </>
+  );
+}
+
+function GifVault({ onClose, onSelectGif }) {
+  const [mode, setMode] = useState("gifs");
+  const [query, setQuery] = useState("");
+  const [items, setItems] = useState([]);
+  const [status, setStatus] = useState("Loading…");
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      const q = query.trim();
+      const path = q ? "search" : "trending";
+      const params = new URLSearchParams({
+        api_key: GIPHY_KEY,
+        limit: "24",
+        rating: "pg-13",
+      });
+      if (q) params.set("q", q);
+      try {
+        const response = await fetch(
+          "https://api.giphy.com/v1/" + mode + "/" + path + "?" + params,
+          { signal: controller.signal },
+        );
+        if (!response.ok) {
+          setStatus(
+            response.status === 429
+              ? "GIPHY limit reached. Please try later."
+              : "GIPHY unavailable. Check the API key.",
+          );
+          return;
+        }
+        const { data } = await response.json();
+        if (controller.signal.aborted) return;
+        const list = data
+          .map((g) => ({
+            id: g.id,
+            title: g.title,
+            url: g.images?.fixed_height?.url,
+            thumb: g.images?.fixed_height_small?.url,
+          }))
+          .filter(
+            (g) =>
+              /^https:\/\/media[0-9]*\.giphy\.com\//.test(g.url) &&
+              g.url.length <= 500,
+          );
+        setItems(list);
+        setStatus(list.length ? "" : "No results. Try another search.");
+      } catch {
+        if (!controller.signal.aborted)
+          setStatus("Could not load GIPHY. Check your connection.");
+      }
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, mode, retry]);
+
+  function reset() {
+    setItems([]);
+    setStatus("Loading…");
+  }
+  return (
+    <div
+      className="veil"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <section
+        className="panel stack"
+        role="dialog"
+        aria-label="GIFs and stickers"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onClose();
+        }}
+      >
+        <div className="bar">
+          <h2>GIFs & stickers</h2>
+          <button aria-label="Close" onClick={onClose}>
+            <X />
+          </button>
+        </div>
+        <div className="row">
+          {["gifs", "stickers"].map((m) => (
+            <button
+              key={m}
+              className={mode === m ? "accent" : ""}
+              onClick={() => {
+                if (m !== mode) {
+                  reset();
+                  setMode(m);
+                }
+              }}
+            >
+              {m === "gifs" ? "GIFs" : "Stickers"}
+            </button>
+          ))}
+        </div>
+        <input
+          type="search"
+          aria-label="Search GIPHY"
+          placeholder={"Search " + mode}
+          maxLength={80}
+          value={query}
+          onChange={(e) => {
+            reset();
+            setQuery(e.target.value);
+          }}
+        />
+        <small>Powered by GIPHY</small>
+        {status && <p role="status">{status}</p>}
+        {status && status !== "Loading…" && (
+          <button
+            onClick={() => {
+              reset();
+              setRetry((n) => n + 1);
+            }}
+          >
+            Retry
+          </button>
+        )}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(3,minmax(0,1fr))",
+            gap: 6,
+            overflowY: "auto",
+            maxHeight: "42dvh",
+          }}
+        >
+          {items.map((g) => (
+            <button
+              key={g.id}
+              style={{ padding: 2 }}
+              onClick={() => onSelectGif(g.url)}
+            >
+              <img
+                alt={g.title || "Send " + mode}
+                loading="lazy"
+                decoding="async"
+                src={g.thumb || g.url}
+                style={{
+                  height: 96,
+                  width: "100%",
+                  objectFit: mode === "gifs" ? "cover" : "contain",
+                  borderRadius: 10,
+                }}
+              />
+            </button>
+          ))}
+        </div>
+      </section>
+    </div>
   );
 }
