@@ -40,6 +40,7 @@ function Chat() {
   const token = useRef(""),
     busy = useRef(Promise.resolve()),
     bottom = useRef(),
+    nearBottom = useRef(true),
     last = useRef(0),
     timer = useRef(),
     previous = useRef("");
@@ -97,7 +98,10 @@ function Chat() {
     const { relay: _relay, ...state } = data;
     if (state.channel) {
       state.rx = state.rx || current.current.rx;
-      if (state.messages.at(-1)?.id !== current.current.messages?.at(-1)?.id)
+      if (
+        state.messages.at(-1)?.p !== state.p &&
+        state.messages.at(-1)?.id !== current.current.messages?.at(-1)?.id
+      )
         typingNow(false);
       queue((xs) =>
         xs.filter(
@@ -184,6 +188,7 @@ function Chat() {
     current.current = {};
     token.current = crypto.randomUUID();
     busy.current = Promise.resolve();
+    nearBottom.current = true;
     set({ status: "joining" });
     act("join", { name, tags });
   }
@@ -301,8 +306,10 @@ function Chat() {
     messageId = latest?.id,
     sender = latest?.p;
   useEffect(() => {
-    bottom.current?.scrollIntoView();
-  }, [messageId, pending.length]);
+    if (nearBottom.current || pending.length) {
+      bottom.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [messageId, pending.length, typing]);
   useEffect(() => {
     if (messageId && previous.current !== messageId && sender !== p)
       playChime("message", sound, false);
@@ -325,6 +332,30 @@ function Chat() {
   );
   return (
     <>
+      <style>{`
+.typingDots {
+  display: flex;
+  gap: 5px;
+  padding: 15px 16px;
+  flex: none;
+}
+.typingDots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: typingWave 1s ease-in-out infinite;
+}
+.typingDots span:nth-child(2) { animation-delay: 120ms; }
+.typingDots span:nth-child(3) { animation-delay: 240ms; }
+@keyframes typingWave {
+  0%, 60%, 100% { transform: translateY(0); opacity: .45; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .typingDots span { animation: none; }
+}
+      `}</style>
       {status === "home" ? (
         <main className="home">
           <header className="bar">
@@ -439,9 +470,7 @@ function Chat() {
               <strong>{r.name || "Stranger"}</strong>
               <small>
                 {status === "chat"
-                  ? typing
-                    ? "Typing…"
-                    : "Connected"
+                  ? "Connected"
                   : ["waiting", "joining"].includes(status)
                     ? "Searching…"
                     : "Chat ended"}
@@ -490,7 +519,13 @@ function Chat() {
               </button>
             </div>
           )}
-          <div className="thread">
+          <div
+            className="thread"
+            onScroll={({ currentTarget: el }) => {
+              nearBottom.current =
+                el.scrollHeight - el.scrollTop - el.clientHeight < 64;
+            }}
+          >
             {status !== "chat" ? (
               <div className="empty">
                 <Globe2 />
@@ -542,6 +577,17 @@ function Chat() {
                     )}
                   </div>
                 ))}
+                {typing && (
+                  <div
+                    className="bubble typingDots"
+                    role="status"
+                    aria-label="Stranger is typing"
+                  >
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                )}
                 <div ref={bottom} />
               </>
             )}
