@@ -1,3 +1,4 @@
+import { liveDev } from "./server/local.js";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -11,6 +12,7 @@ export default defineConfig({
     {
       name: "local-chat",
       async configureServer(server) {
+        liveDev(server);
         const { PGlite } = await import("@electric-sql/pglite");
         const db = new PGlite();
         await db.exec(readFileSync("schema.sql", "utf8"));

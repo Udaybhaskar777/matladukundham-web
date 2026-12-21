@@ -77,7 +77,7 @@ function Draw({ g, play }) {
   const point = (e) => {
     const r = e.target.getBoundingClientRect();
     return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map(
-      (v) => Math.min(1, Math.max(0, v)),
+      (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000,
     );
   };
   return (

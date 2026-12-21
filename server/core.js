@@ -1,5 +1,21 @@
-import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
+import {
+  randomBytes,
+  createCipheriv,
+  randomUUID,
+  createHmac,
+  timingSafeEqual,
+} from "node:crypto";
 import { start, move, view, titles } from "./games.js";
+// Only the recipient gets the decryption key. Relay no unfiltered game state.
+function seal(key, state) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", Buffer.from(key, "hex"), iv);
+  const data = Buffer.concat([
+    cipher.update(JSON.stringify(state)),
+    cipher.final(),
+  ]);
+  return Buffer.concat([iv, data, cipher.getAuthTag()]).toString("base64");
+}
 const day = 86400000;
 const clean = (x, n = 80) =>
   typeof x === "string" ? x.trim().slice(0, n) : "";
@@ -88,7 +104,10 @@ export async function run(q, b, ip, country, key, admin) {
     need(!(await banned()), "Network temporarily restricted", 403);
     need(await limit("join", 60, 60000), "Please slow down", 429);
     await q("select pg_advisory_xact_lock(81232)");
-    await q("delete from mk2.people where seen<$1", [now - 45000]);
+    await q(
+      "delete from mk2.people where seen<$1 or (room is null and seen<$2)",
+      [now - 13000, now - 4500],
+    );
     await q(
       "delete from mk2.rooms r where not exists(select 1 from mk2.people p where p.room=r.id)",
     );
@@ -130,7 +149,7 @@ export async function run(q, b, ip, country, key, admin) {
         }),
       ]);
     }
-    return { status: "waiting" };
+    if (!peer) return { status: "waiting" };
   }
   if (a === "leave") {
     await q(
@@ -140,29 +159,43 @@ export async function run(q, b, ip, country, key, admin) {
     await q("delete from mk2.people where id=$1", [id]);
     return { status: "ended" };
   }
+  // Heartbeats update just this guest. Reads don't lock the game row.
   const me = await first(
-    "update mk2.people set seen=$1 where id=$2 returning room",
-    [now, id],
+    "update mk2.people set seen=greatest($1,seen) where id=$2 returning room,profile,exists(select 1 from mk2.bans where net=$3 and until_ms>$1) as blocked",
+    [now, id, net],
   );
   if (!me) return { status: "ended" };
+  if (me.blocked) {
+    await q("delete from mk2.people where id=$1", [id]);
+    return { status: "ended" };
+  }
   if (!me.room) return { status: "waiting" };
   const room = me.room;
-  const r = (
-    await first("select body from mk2.rooms where id=$1 for update", [room])
-  )?.body;
-  if (!r) return { status: "ended" };
-  const p = r.ids.indexOf(id),
-    o = 1 - p;
-  need(p >= 0);
-  const peer = await first("select * from mk2.people where id=$1 and room=$2", [
-    r.ids[o],
-    room,
-  ]);
-  if (!peer || peer.seen < now - 45000 || (await banned())) {
+  const readOnly = a === "sync" || a === "join";
+  const row = await first(
+    "select r.body,u.profile,u.net,u.seen from mk2.rooms r join mk2.people u on u.room=r.id and u.id<>$2 where r.id=$1" +
+      (readOnly ? "" : " for update of r"),
+    [room, id],
+  );
+  if (!row || row.seen < now - 13000) {
     await q("delete from mk2.people where id=$1", [id]);
     await q("delete from mk2.rooms where id=$1", [room]);
     return { status: "ended" };
   }
+  const { body: r, ...peer } = row;
+  const p = r.ids.indexOf(id),
+    o = 1 - p;
+  need(p >= 0);
+  const channel = hash("room:" + room);
+  const receiver = (i) => hash("receive:" + room + ":" + r.ids[i]);
+  const revision = r.rev || 0;
+  if (
+    a === "sync" &&
+    b.known === revision &&
+    b.channel === channel &&
+    !r.game?.hide
+  )
+    return { status: "current" };
   if (a === "report") {
     need(await limit("report", 10, 3600000), "Report limit reached", 429);
     await q(
@@ -191,11 +224,19 @@ export async function run(q, b, ip, country, key, admin) {
           /\b(fuck|bitch|asshole|dick|pussy|porn|xxx|nude|sex)\b/gi,
           "***",
         );
-    need(text && now - r.last[p] > 350, "Slow down a little");
+    r.bursts ??= [[], []];
+    const times = r.bursts[p].filter((t) => t > now - 3000);
+    need(text && times.length < 10, "Slow down a little");
+    r.bursts[p] = [...times, now];
     if (b.gif) need(/^https:\/\/media[0-9]*\.giphy\.com\//.test(text));
     r.last[p] = now;
     r.typing[p] = 0;
-    r.messages.push({ p, text, gif: !!b.gif, id: randomUUID() });
+    const clientId =
+      typeof b.clientId === "string" && /^[0-9a-f-]{36}$/.test(b.clientId)
+        ? b.clientId
+        : randomUUID();
+    if (!r.messages.some((m) => m.clientId === clientId && m.p === p))
+      r.messages.push({ p, text, gif: !!b.gif, id: randomUUID(), clientId });
     r.messages = r.messages.slice(-60);
   }
   if (a === "typing") r.typing[p] = now;
@@ -255,7 +296,8 @@ export async function run(q, b, ip, country, key, admin) {
     r.poll.votes[p] = b.x;
   }
   if (a === "dismiss") r.poll = null;
-  if (a !== "sync")
+  if (!readOnly) r.rev = revision + 1;
+  if (!readOnly)
     await q("update mk2.rooms set body=$1::text::jsonb where id=$2", [
       JSON.stringify(r),
       room,
@@ -265,16 +307,25 @@ export async function run(q, b, ip, country, key, admin) {
     g.hide.forEach((i) => (g.board[i] = null));
     delete g.hide;
   }
+  function snapshot(side, profile) {
+    return {
+      status: "chat",
+      channel,
+      rev: r.rev || 0,
+      p: side,
+      name: profile.name,
+      tags: profile.tags,
+      messages: r.messages,
+      typing: false,
+      invite: r.invite,
+      game: view(g, side),
+      wins: r.wins,
+      poll: r.poll,
+    };
+  }
   return {
-    status: "chat",
-    p,
-    name: peer.profile.name,
-    tags: peer.profile.tags,
-    messages: r.messages,
-    typing: now - r.typing[o] < 2200,
-    invite: r.invite,
-    game: view(g, p),
-    wins: r.wins,
-    poll: r.poll,
+    ...snapshot(p, peer.profile),
+    rx: receiver(p),
+    relay: readOnly ? null : seal(receiver(o), snapshot(o, me.profile)),
   };
 }

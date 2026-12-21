@@ -1,3 +1,5 @@
+import { listen } from "./live";
+import { decodeSnapshot } from "./wire";
 import { useState, useRef, useEffect } from "react";
 import {
   MessagesSquare,
@@ -39,79 +41,267 @@ function Chat() {
     last = useRef(0),
     timer = useRef(),
     previous = useRef("");
-  const { status, p, game, invite, poll } = r;
+  const [online, count] = useState(null),
+    [linked, link] = useState(false),
+    [typing, typingNow] = useState(false),
+    [pending, queue] = useState([]);
+  const wire = useRef(null),
+    current = useRef({}),
+    timerTyping = useRef(),
+    active = useRef(false);
+  const { status, p, game, invite, poll, channel, rx } = r;
   const playing = !!game;
+  const badge = (
+    <span
+      className={online == null ? "online inactive" : "online"}
+      title="Connected browser sessions"
+    >
+      {online == null ? "Live count unavailable" : online + " online"}
+    </span>
+  );
+  useEffect(() => {
+    const lobby = listen("lobby", count);
+    return () => lobby.close();
+  }, []);
+  function showError(message) {
+    error(message);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => error(""), 4000);
+  }
+  function finish(reason) {
+    token.current = "";
+    active.current = false;
+    current.current = {};
+    open("");
+    type("");
+    queue([]);
+    typingNow(false);
+    set({ status: "ended", reason });
+  }
+  function apply(data, session) {
+    if (!session || session !== token.current || data.status === "current")
+      return;
+    if (data.status === "ended") {
+      finish("Stranger disconnected");
+      return;
+    }
+    if (data.status === "waiting" && current.current.channel) return;
+    if (
+      data.channel &&
+      data.channel === current.current.channel &&
+      data.rev < current.current.rev
+    )
+      return;
+    const { relay: _relay, ...state } = data;
+    if (state.channel) {
+      state.rx = state.rx || current.current.rx;
+      if (state.messages.at(-1)?.id !== current.current.messages?.at(-1)?.id)
+        typingNow(false);
+      queue((xs) =>
+        xs.filter(
+          (x) =>
+            !state.messages.some(
+              (m) => m.p === state.p && m.clientId === x.clientId,
+            ),
+        ),
+      );
+    }
+    current.current = state;
+    set(state);
+  }
+  async function sync(session, force = false) {
+    if (!session || session !== token.current) return;
+    try {
+      const s = current.current;
+      const data = await api({
+        action: "sync",
+        token: session,
+        known: force ? null : s.rev,
+        channel: s.channel,
+      });
+      apply(data, session);
+    } catch (e) {
+      if (session === token.current) showError(e.message);
+    }
+  }
   function act(action, extra = {}) {
+    if (action === "typing") {
+      wire.current?.send({ type: "typing" });
+      return;
+    }
     const session = token.current;
-    busy.current = busy.current.then(async () => {
-      if (session !== token.current) return;
+    if (!session) return;
+    if (action === "send") {
+      extra = { ...extra, clientId: extra.clientId || crypto.randomUUID() };
+      if (!extra.gif && !extra.retry) type("");
+      queue((xs) => [
+        ...xs.filter((x) => x.clientId !== extra.clientId),
+        { ...extra, failed: false },
+      ]);
+    }
+    const send = async () => {
+      if (token.current !== session) return;
       try {
         const data = await api({ action, token: session, ...extra });
-        if (token.current !== session) return;
-        set(data);
-        if (action === "send" && !extra.gif) type("");
-        if (data.status === "ended") {
-          open("");
-          type("");
+        if (token.current !== session) {
+          if (action === "join")
+            api({ action: "leave", token: session }).catch(() => {});
+          return;
         }
-        if (data.status === "waiting" && action === "join") type("");
+        if (data.relay)
+          wire.current?.send({ type: "state", packet: data.relay });
+        if (action === "report") {
+          wire.current?.send({ type: "bye" });
+          finish("Report sent · Chat ended");
+          return;
+        }
+        apply(data, session);
       } catch (e) {
-        error(e.message);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => error(""), 4000);
+        if (token.current !== session) return;
+        if (action === "send")
+          queue((xs) =>
+            xs.map((x) =>
+              x.clientId === extra.clientId ? { ...x, failed: true } : x,
+            ),
+          );
+        if (action === "join") {
+          active.current = false;
+          token.current = "";
+          set({ status: "home" });
+        }
+        showError(e.message);
       }
-    });
+    };
+    busy.current = busy.current.then(send, send);
     return busy.current;
   }
   function join() {
+    if (active.current) return;
+    active.current = true;
     open("");
+    current.current = {};
     token.current = crypto.randomUUID();
+    busy.current = Promise.resolve();
+    set({ status: "joining" });
     act("join", { name, tags });
   }
-  async function leave(next = false) {
-    open("");
-    await act("leave");
-    token.current = "";
+  function depart() {
+    const id = token.current;
+    if (!id) return;
+    wire.current?.send({ type: "bye" });
+    const packet = new Blob([JSON.stringify({ action: "leave", token: id })], {
+      type: "application/json",
+    });
+    if (!navigator.sendBeacon("/api/session", packet))
+      fetch("/api/session", {
+        method: "POST",
+        body: packet,
+        keepalive: true,
+      }).catch(() => {});
+  }
+  function leave(next = false) {
+    depart();
+    finish("Chat ended");
     if (next) join();
     else set({ status: "home" });
   }
   useEffect(() => {
+    if (!channel || !rx) return;
+    const session = token.current;
+    let seen = false,
+      away;
+    const room = listen(
+      channel,
+      (n) => {
+        link(n >= 2);
+        if (n >= 2) {
+          clearTimeout(away);
+          if (!seen) sync(session, true);
+          seen = true;
+        } else if (n === 1 && seen) {
+          clearTimeout(away);
+          seen = false;
+          away = setTimeout(() => sync(session, true), 600);
+        }
+      },
+      async (event) => {
+        if (session !== token.current) return;
+        if (event?.type === "bye") {
+          departAfterPeer(session);
+          return;
+        }
+        if (event?.type === "typing") {
+          typingNow(true);
+          clearTimeout(timerTyping.current);
+          timerTyping.current = setTimeout(() => typingNow(false), 1800);
+        }
+        if (event?.type === "state") {
+          try {
+            const d = await decodeSnapshot(event.packet, rx);
+            if (d.channel === channel && d.rev > current.current.rev)
+              apply(d, session);
+          } catch {
+            /* Ignore unauthenticated packets. Background sync repairs missed frames. */
+          }
+        }
+      },
+    );
+    function departAfterPeer(id) {
+      finish("Stranger disconnected");
+      api({ token: id, action: "leave" }).catch(() => {});
+    }
+    wire.current = room;
+    return () => {
+      clearTimeout(away);
+      clearTimeout(timerTyping.current);
+      room.close();
+      wire.current = null;
+      link(false);
+    };
+  }, [channel, rx]);
+  useEffect(() => {
     if (!["waiting", "chat"].includes(status)) return;
     let stop = false,
       t;
+    const session = token.current;
     const tick = async () => {
-      await act("sync");
+      await sync(session);
       if (!stop)
         t = setTimeout(
           tick,
-          status === "waiting" ? 1400 : playing ? 650 : 1150,
+          status === "waiting" ? 850 : linked ? 3000 : playing ? 450 : 800,
         );
     };
-    tick();
+    const visible = () => {
+      if (!document.hidden) sync(session, true);
+    };
+    document.addEventListener("visibilitychange", visible);
+    t = setTimeout(tick, status === "waiting" ? 400 : linked ? 3000 : 400);
     return () => {
       stop = true;
       clearTimeout(t);
+      document.removeEventListener("visibilitychange", visible);
     };
-  }, [status, playing]);
+  }, [status, playing, linked]);
+  const flip = game?.until,
+    needsFlip = !!game?.hide;
   useEffect(() => {
-    const exit = () => {
-      if (token.current)
-        navigator.sendBeacon(
-          "/api/session",
-          new Blob(
-            [JSON.stringify({ action: "leave", token: token.current })],
-            { type: "application/json" },
-          ),
-        );
-    };
-    window.addEventListener("pagehide", exit);
-    return () => window.removeEventListener("pagehide", exit);
+    if (!flip || !needsFlip) return;
+    const session = token.current;
+    const t = setTimeout(() => sync(session, true), 1650);
+    return () => clearTimeout(t);
+  }, [flip, needsFlip]);
+  useEffect(() => {
+    window.addEventListener("pagehide", depart);
+    return () => window.removeEventListener("pagehide", depart);
   }, []);
   const latest = r.messages?.at(-1),
     messageId = latest?.id,
     sender = latest?.p;
   useEffect(() => {
     bottom.current?.scrollIntoView();
+  }, [messageId, pending.length]);
+  useEffect(() => {
     if (messageId && previous.current !== messageId && sender !== p)
       playChime("message", sound, false);
     previous.current = messageId;
@@ -141,6 +331,7 @@ function Chat() {
               Matladukundham
             </div>
             <div className="row">
+              {badge}
               {feedback}
               {theme}
             </div>
@@ -246,10 +437,10 @@ function Chat() {
               <strong>{r.name || "Stranger"}</strong>
               <small>
                 {status === "chat"
-                  ? r.typing
+                  ? typing
                     ? "Typing…"
                     : "Connected"
-                  : status === "waiting"
+                  : ["waiting", "joining"].includes(status)
                     ? "Searching…"
                     : "Chat ended"}
               </small>
@@ -263,12 +454,18 @@ function Chat() {
                 <Flag />
               </button>
             )}
-            {status !== "waiting" && (
+            {!["waiting", "joining"].includes(status) && (
               <button className="accent" onClick={() => leave(true)}>
                 Next <SkipForward />
               </button>
             )}
           </header>
+          <div className="network">
+            {badge}
+            {status === "chat" && (
+              <span>{linked ? "Live chat" : "Syncing via server"}</span>
+            )}
+          </div>
           {(game || invite) && (
             <Game key={game ? "active" : "pending"} r={r} act={act} />
           )}
@@ -296,10 +493,12 @@ function Chat() {
               <div className="empty">
                 <Globe2 />
                 <h2>
-                  {status === "waiting" ? "Finding a stranger…" : "Chat ended"}
+                  {["waiting", "joining"].includes(status)
+                    ? "Finding a stranger…"
+                    : r.reason}
                 </h2>
                 <p>
-                  {status === "waiting"
+                  {["waiting", "joining"].includes(status)
                     ? "Waiting for another guest to join."
                     : "Meet someone new whenever you’re ready."}
                 </p>
@@ -324,6 +523,20 @@ function Chat() {
                       />
                     ) : (
                       m.text
+                    )}
+                  </div>
+                ))}
+                {pending.map((x) => (
+                  <div className="bubble self pending" key={x.clientId}>
+                    {x.gif ? "GIF" : x.text}
+                    {x.failed ? (
+                      <button
+                        onClick={() => act("send", { ...x, retry: true })}
+                      >
+                        Not confirmed · Retry
+                      </button>
+                    ) : (
+                      <small>Sending…</small>
                     )}
                   </div>
                 ))}

@@ -1,3 +1,4 @@
+import { decodeSnapshot } from "../src/wire.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
@@ -45,7 +46,25 @@ test("Guest inbox, moderation and paired session isolation", async () => {
     await call(2, "join");
     const chat = await call(0, "send", { text: "hello" });
     assert.equal(chat.status, "chat");
-    assert.equal((await call(1, "sync")).messages[0].text, "hello");
+    const recipient = await call(1, "sync");
+    assert.equal(recipient.messages[0].text, "hello");
+    assert.equal(
+      (await decodeSnapshot(chat.relay, recipient.rx)).messages[0].text,
+      "hello",
+    );
+    await assert.rejects(decodeSnapshot(chat.relay, chat.rx));
+    assert.deepEqual(
+      await call(1, "sync", {
+        channel: recipient.channel,
+        known: recipient.rev,
+      }),
+      { status: "current" },
+    );
+    const clientId = randomUUID();
+    for (let i = 0; i < 2; i++)
+      await call(1, "send", { clientId, text: "retry once" });
+    assert.equal((await call(0, "sync")).messages.length, 2);
+
     assert.equal((await call(2, "sync")).status, "waiting");
     await call(0, "invite", { game: 0 });
     await assert.rejects(call(0, "accept"));

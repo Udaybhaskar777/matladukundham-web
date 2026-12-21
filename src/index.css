@@ -498,3 +498,57 @@ canvas {
     font-size: 13px;
   }
 }
+.online,
+.network {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.online:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: #21b582;
+  border-radius: 50%;
+}
+.network {
+  padding: 5px 18px;
+  background: var(--bg);
+  justify-content: space-between;
+}
+.pending small {
+  display: block;
+  color: white;
+  font-size: 11px;
+  text-align: right;
+}
+.pending button {
+  font-size: 12px;
+  color: var(--ink);
+  padding: 5px 8px;
+}
+@media (max-width: 580px) {
+  .home header {
+    flex-wrap: wrap;
+  }
+  .home header .online {
+    font-size: 11px;
+  }
+  .home header > .row {
+    gap: 1px;
+  }
+  .home header button {
+    padding: 6px;
+  }
+  .home header .brand {
+    font-size: 16px;
+    gap: 4px;
+  }
+}
+
+.inactive:before {
+  background: #9094ac;
+}
