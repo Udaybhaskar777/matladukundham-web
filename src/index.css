@@ -1,2 +1,500 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
+:root {
+  --bg: #f6f5fe;
+  --card: #fff;
+  --ink: #201942;
+  --muted: #696481;
+  --line: #e5e2f3;
+  --violet: #6841e5;
+  --soft: #efecff;
+  --accent: #6240d7;
+}
+.dark {
+  --bg: #131221;
+  --card: #201d30;
+  --ink: #f9f7ff;
+  --muted: #b4b1c8;
+  --line: #39334e;
+  --soft: #332957;
+  --accent: #b7a3ff;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    15px/1.5 "Inter Variable",
+    sans-serif;
+}
+button,
+.brand,
+.row,
+.bar,
+.compose,
+.eyebrow,
+.agree {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+button {
+  justify-content: center;
+  border-radius: 13px;
+  padding: 10px 13px;
+  font-weight: 620;
+  background: var(--soft);
+  cursor: pointer;
+  font-size: 14px;
+}
+button:hover {
+  filter: brightness(0.95);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+button svg,
+.eyebrow svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+.accent,
+.self {
+  background: var(--violet) !important;
+  color: white;
+}
+.bar {
+  justify-content: space-between;
+}
+.row {
+  flex-wrap: wrap;
+}
+.wide {
+  width: 100%;
+  min-height: 50px;
+  font-size: 16px;
+}
+input:not([type="checkbox"]),
+textarea,
+select {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 450;
+}
+input[type="checkbox"] {
+  accent-color: var(--violet);
+  width: 18px;
+  height: 18px;
+}
+:focus-visible {
+  outline: 3px solid #a08af4;
+  outline-offset: 2px;
+}
+.home {
+  min-height: 100dvh;
+  background: radial-gradient(ellipse at 24% 64%, #a798ff30, transparent 54%);
+  display: flex;
+  flex-direction: column;
+}
+.home header,
+.hero,
+footer {
+  width: min(1140px, 92%);
+  margin: auto;
+}
+.home header {
+  padding: 26px 0;
+  margin-block: 0;
+}
+.brand {
+  font-weight: 800;
+  letter-spacing: -1px;
+  font-size: 22px;
+}
+.brand svg,
+.empty svg {
+  background: var(--violet);
+  color: white;
+  padding: 8px;
+  border-radius: 13px;
+  width: 40px;
+  height: 40px;
+}
+.hero {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 6%;
+  align-items: center;
+  padding: 44px 3%;
+}
+.eyebrow {
+  color: var(--accent);
+  letter-spacing: 2px;
+  font-size: 12px;
+  font-weight: 750;
+}
+h1 {
+  font-size: clamp(46px, 5.7vw, 80px);
+  letter-spacing: -0.065em;
+  font-weight: 830;
+  line-height: 1.02;
+  margin: 24px 0;
+}
+em {
+  color: var(--accent);
+  font-style: normal;
+}
+.intro p {
+  font-size: 18px;
+  max-width: 435px;
+  color: var(--muted);
+}
+.sample {
+  max-width: 390px;
+  margin-top: 38px;
+}
+.sample div {
+  padding: 14px 20px;
+  border-radius: 20px 20px 20px 4px;
+  background: var(--card);
+  width: fit-content;
+  box-shadow: 0 10px 35px #48368812;
+  font-weight: 530;
+}
+.sample span {
+  color: var(--accent);
+  margin-right: 7px;
+}
+.sample div + div {
+  margin: 10px 0 0 auto;
+  background: var(--violet);
+  color: white;
+  border-radius: 20px 20px 4px;
+}
+.panel,
+.centre {
+  padding: 28px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: 0 18px 64px #42328110;
+  overflow-wrap: anywhere;
+}
+.stack {
+  display: grid;
+  gap: 16px;
+}
+h2,
+h3 {
+  font-size: 23px;
+  letter-spacing: -0.04em;
+  font-weight: 760;
+}
+.start h2 {
+  font-size: 29px;
+  margin-bottom: -16px;
+}
+label {
+  font-size: 14px;
+  font-weight: 630;
+}
+label small {
+  margin-left: 6px;
+  font-weight: 400;
+}
+label input:not([type="checkbox"]) {
+  margin-top: 6px;
+}
+small,
+footer,
+.empty p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.chips {
+  gap: 6px;
+}
+.chips button {
+  font-size: 12px;
+  padding: 6px 10px;
+  color: var(--accent);
+}
+.agree,
+.link {
+  font-weight: 480;
+  font-size: 13px;
+}
+.link,
+header button:not(.accent) {
+  background: transparent;
+}
+.link {
+  color: var(--muted);
+  padding: 2px;
+}
+footer {
+  text-align: center;
+  margin-block: 0;
+  padding: 18px;
+}
+.chat {
+  max-width: 810px;
+  margin: auto;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  position: relative;
+}
+.chat header,
+.compose,
+.invite {
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.person {
+  margin-right: auto;
+  display: grid;
+  min-width: 0;
+}
+.person strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.person small {
+  color: var(--accent);
+}
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  overflow: auto;
+  padding: 18px;
+  background: var(--bg);
+}
+.thread small {
+  text-align: center;
+}
+.empty {
+  margin: auto;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+.bubble {
+  background: var(--card);
+  border-radius: 17px 17px 17px 3px;
+  padding: 11px 16px;
+  max-width: 80%;
+  width: fit-content;
+  overflow-wrap: anywhere;
+}
+.bubble img {
+  max-width: min(220px, 55vw);
+}
+.self {
+  margin-left: auto;
+  border-radius: 17px 17px 3px;
+}
+.compose {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+.compose button {
+  padding: 12px;
+}
+.compose input {
+  flex: 1;
+}
+.veil {
+  position: fixed;
+  inset: 0;
+  background: #17122f70;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 10px;
+}
+.veil > section,
+.veil > form {
+  width: min(100%, 470px);
+  max-height: 90dvh;
+  overflow: auto;
+}
+.centre .row {
+  margin: 15px 0;
+  gap: 5px;
+}
+.centre .row button {
+  padding: 8px 12px;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.tiles button {
+  flex-direction: column;
+  font-size: 12px;
+  gap: 3px;
+  line-height: 1.25;
+  padding: 10px 4px;
+}
+.tiles span {
+  font-size: 24px;
+}
+.game {
+  border-bottom: 1px solid var(--line);
+  max-height: 46dvh;
+  overflow: auto;
+  padding: 8px 14px;
+  flex: none;
+}
+.game .bar button {
+  background: transparent;
+  padding: 6px;
+}
+.play {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding-block: 4px;
+}
+.play .row {
+  justify-content: center;
+}
+.play input {
+  flex: 1;
+  min-width: 80px;
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), 1fr);
+  gap: 4px;
+}
+.board button {
+  height: min(4.2dvh, 38px);
+  width: min(10vw, 42px);
+  padding: 0;
+  border-radius: 7px;
+}
+canvas {
+  width: min(100%, 320px);
+  background: white;
+  border: 1px solid #baaef6;
+  touch-action: none;
+}
+.go {
+  background: green;
+  color: white;
+}
+.admin {
+  max-width: 800px;
+  margin: 30px auto;
+  padding: 16px;
+}
+.admin h1 {
+  font-size: 28px;
+}
+.admin .row input {
+  flex: 1;
+}
+.toast {
+  position: fixed;
+  bottom: 88px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #922346;
+  color: white;
+  padding: 12px;
+  border-radius: 14px;
+  z-index: 60;
+}
+@media (max-width: 800px) {
+  .hero {
+    grid-template-columns: 1fr;
+    gap: 22px;
+    max-width: 500px;
+    padding: 14px 0;
+  }
+  .sample,
+  .desktop {
+    display: none;
+  }
+  .intro p {
+    font-size: 15px;
+  }
+  .eyebrow {
+    font-size: 10px;
+  }
+  .home header {
+    padding: 16px 0;
+  }
+  .brand {
+    font-size: 18px;
+  }
+  .brand svg {
+    width: 34px;
+    height: 34px;
+  }
+  .bar {
+    gap: 3px;
+  }
+  .bar button {
+    padding: 8px;
+  }
+  .row {
+    gap: 5px;
+  }
+  .panel,
+  .centre {
+    padding: 18px;
+  }
+  .stack {
+    gap: 12px;
+  }
+  .start h2 {
+    font-size: 24px;
+    margin-bottom: -12px;
+  }
+  h1 {
+    margin: 14px 0;
+  }
+  .veil {
+    align-items: end;
+  }
+  .chat header {
+    padding: 9px 5px;
+  }
+  .compose {
+    gap: 5px;
+    padding-inline: 6px;
+  }
+  .compose button {
+    padding: 9px;
+  }
+  .tiles button {
+    min-height: 72px;
+  }
+  .centre .row button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .person {
+    font-size: 13px;
+  }
+}

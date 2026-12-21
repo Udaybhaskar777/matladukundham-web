@@ -1,134 +1,492 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Ban } from 'lucide-react';
-import { supabase, getClientIpAndCheckBan } from './lib/supabase';
-import { playChime, triggerHaptic } from './lib/audioHaptics';
-import Navbar from './components/Navbar';
-import LandingPage from './components/LandingPage';
-import ChatRoom from './components/ChatRoom';
-import AdminPanel from './components/AdminPanel';
-
+import { useState, useRef, useEffect } from "react";
+import {
+  MessagesSquare,
+  ArrowRight,
+  Send,
+  Gamepad2,
+  X,
+  Plus,
+  Flag,
+  SkipForward,
+  MessageSquarePlus,
+  Sun,
+  Moon,
+  Volume2,
+  VolumeX,
+  Globe2,
+  ShieldCheck,
+} from "lucide-react";
+import { api } from "./api";
+import { Feedback, Admin } from "./Feedback";
+import { Centre, Game } from "./Games";
+import GifVault from "./components/GifVault";
+import { playChime } from "./lib/audioHaptics";
 export default function App() {
-  const isAdminRoute = window.location.pathname.startsWith('/admin');
-
-  const [myUserId] = useState(() => 'usr_' + Math.random().toString(36).substring(2, 11));
-  const [onlineCount, setOnlineCount] = useState(1);
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('theme') === 'dark');
-  const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('mk_sound') !== 'false');
-  const [vibrateEnabled, setVibrateEnabled] = useState(() => localStorage.getItem('mk_vibrate') !== 'false');
-
-  const [view, setView] = useState('landing'); // landing | chat | banned
-  const [banDetails, setBanDetails] = useState({ ip: '', until: '' });
-  const [sessionConfig, setSessionConfig] = useState({ nickname: 'Cool Stranger', tags: [] });
-
-  const setupRef = useRef(null);
-
-  // Sync dark mode class on <html>
-  useEffect(() => {
-    const root = document.documentElement;
-    if (darkMode) root.classList.add('dark');
-    else root.classList.remove('dark');
-    localStorage.setItem('theme', darkMode ? 'dark' : 'light');
-  }, [darkMode]);
-
-  // Verify IP ban status & track live presence
-  useEffect(() => {
-    if (isAdminRoute) return;
-
-    (async () => {
-      const check = await getClientIpAndCheckBan();
-      if (check.isBanned) {
-        setBanDetails({ ip: check.ip, until: check.bannedUntil });
-        setView('banned');
-      }
-    })();
-
-    const presenceChannel = supabase.channel('online-presence', {
-      config: { presence: { key: myUserId } }
-    });
-
-    presenceChannel
-      .on('presence', { event: 'sync' }, () => {
-        const state = presenceChannel.presenceState();
-        setOnlineCount(Object.keys(state).length || 1);
-      })
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          await presenceChannel.track({ online_at: new Date().toISOString() });
+  return location.pathname.startsWith("/admin") ? <Admin /> : <Chat />;
+}
+function Chat() {
+  const [r, set] = useState({ status: "home" }),
+    [modal, open] = useState(""),
+    [msg, type] = useState(""),
+    [err, error] = useState(""),
+    [name, N] = useState(""),
+    [tags, T] = useState(""),
+    [dark, D] = useState(localStorage.theme === "dark"),
+    [sound, S] = useState(false);
+  const token = useRef(""),
+    busy = useRef(Promise.resolve()),
+    bottom = useRef(),
+    last = useRef(0),
+    timer = useRef(),
+    previous = useRef("");
+  const { status, p, game, invite, poll } = r;
+  const playing = !!game;
+  function act(action, extra = {}) {
+    const session = token.current;
+    busy.current = busy.current.then(async () => {
+      if (session !== token.current) return;
+      try {
+        const data = await api({ action, token: session, ...extra });
+        if (token.current !== session) return;
+        set(data);
+        if (action === "send" && !extra.gif) type("");
+        if (data.status === "ended") {
+          open("");
+          type("");
         }
-      });
-
-    return () => {
-      supabase.removeChannel(presenceChannel);
+        if (data.status === "waiting" && action === "join") type("");
+      } catch (e) {
+        error(e.message);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => error(""), 4000);
+      }
+    });
+    return busy.current;
+  }
+  function join() {
+    open("");
+    token.current = crypto.randomUUID();
+    act("join", { name, tags });
+  }
+  async function leave(next = false) {
+    open("");
+    await act("leave");
+    token.current = "";
+    if (next) join();
+    else set({ status: "home" });
+  }
+  useEffect(() => {
+    if (!["waiting", "chat"].includes(status)) return;
+    let stop = false,
+      t;
+    const tick = async () => {
+      await act("sync");
+      if (!stop)
+        t = setTimeout(
+          tick,
+          status === "waiting" ? 1400 : playing ? 650 : 1150,
+        );
     };
-  }, [isAdminRoute, myUserId]);
-
-  if (isAdminRoute) {
-    return <AdminPanel />;
-  }
-
-  if (view === 'banned') {
-    return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-zinc-950 text-white text-center p-6">
-        <Ban className="w-14 h-14 text-rose-600 mb-5" />
-        <h2 className="text-2xl font-black tracking-tight">Network Access Suspended</h2>
-        <p className="text-zinc-400 mt-2 max-w-md text-sm">
-          Your network IP (<code>{banDetails.ip}</code>) has been temporarily restricted for 24 hours due to reported misconduct.
-        </p>
-        <div className="mt-5 px-4 py-2 rounded-full bg-rose-600/15 border border-rose-600 text-xs text-rose-400 font-bold">
-          Suspension lifts at: {banDetails.until ? new Date(banDetails.until).toLocaleString() : 'in 24 hours'}
-        </div>
-      </div>
-    );
-  }
-
-  const handleUpdateSettings = (key, val) => {
-    if (key === 'sound') {
-      setSoundEnabled(val);
-      localStorage.setItem('mk_sound', String(val));
-      if (val) playChime('message', true, false);
-    } else if (key === 'vibrate') {
-      setVibrateEnabled(val);
-      localStorage.setItem('mk_vibrate', String(val));
-      if (val) triggerHaptic(true);
-    }
-  };
-
+    tick();
+    return () => {
+      stop = true;
+      clearTimeout(t);
+    };
+  }, [status, playing]);
+  useEffect(() => {
+    const exit = () => {
+      if (token.current)
+        navigator.sendBeacon(
+          "/api/session",
+          new Blob(
+            [JSON.stringify({ action: "leave", token: token.current })],
+            { type: "application/json" },
+          ),
+        );
+    };
+    window.addEventListener("pagehide", exit);
+    return () => window.removeEventListener("pagehide", exit);
+  }, []);
+  const latest = r.messages?.at(-1),
+    messageId = latest?.id,
+    sender = latest?.p;
+  useEffect(() => {
+    bottom.current?.scrollIntoView();
+    if (messageId && previous.current !== messageId && sender !== p)
+      playChime("message", sound, false);
+    previous.current = messageId;
+  }, [messageId, sender, p, sound]);
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    localStorage.theme = dark ? "dark" : "light";
+  }, [dark]);
+  const feedback = (
+    <button aria-label="Feedback" onClick={() => open("feedback")}>
+      <MessageSquarePlus />
+      <span className="desktop">Feedback</span>
+    </button>
+  );
+  const theme = (
+    <button aria-label="Change theme" onClick={() => D(!dark)}>
+      {dark ? <Sun /> : <Moon />}
+    </button>
+  );
   return (
-    <div className="min-h-[100dvh]">
-      {view === 'landing' ? (
-        <>
-          <Navbar
-            onlineCount={onlineCount}
-            darkMode={darkMode}
-            toggleTheme={() => setDarkMode(!darkMode)}
-            soundEnabled={soundEnabled}
-            vibrateEnabled={vibrateEnabled}
-            onUpdateSettings={handleUpdateSettings}
-            onResetHome={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            onScrollToSetup={() => setupRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-          />
-          <LandingPage
-            setupRef={setupRef}
-            onStartChat={(nickname, tags) => {
-              setSessionConfig({ nickname, tags });
-              setView('chat');
-            }}
-          />
-        </>
+    <>
+      {status === "home" ? (
+        <main className="home">
+          <header className="bar">
+            <div className="brand">
+              <MessagesSquare />
+              Matladukundham
+            </div>
+            <div className="row">
+              {feedback}
+              {theme}
+            </div>
+          </header>
+          <div className="hero">
+            <div className="intro">
+              <div className="eyebrow">
+                <Globe2 /> WORLDWIDE STRANGER CHAT
+              </div>
+              <h1>
+                Talk to
+                <br />
+                <em>someone new.</em>
+              </h1>
+              <p>
+                Meet one stranger at a time. Start with a message, swap stories
+                or invite them to a free game.
+              </p>
+              <div className="sample">
+                <div>
+                  <span>✦</span>What’s on repeat today?
+                </div>
+                <div>A song I heard in a taxi 🎧</div>
+              </div>
+            </div>
+            <form
+              className="panel stack start"
+              onSubmit={(e) => {
+                e.preventDefault();
+                join();
+              }}
+            >
+              <h2>Start a chat</h2>
+              <small>No account needed</small>
+              <label>
+                Nickname <small>Optional</small>
+                <input
+                  placeholder="Stranger"
+                  maxLength={22}
+                  value={name}
+                  onChange={(e) => N(e.target.value)}
+                />
+              </label>
+              <label>
+                Interests <small>Optional</small>
+                <input
+                  placeholder="Music, travel, movies"
+                  value={tags}
+                  maxLength={80}
+                  onChange={(e) => T(e.target.value)}
+                />
+              </label>
+              <div className="row chips">
+                {["Music", "Gaming", "Travel", "Movies"].map((t) => (
+                  <button
+                    type="button"
+                    key={t}
+                    onClick={() => {
+                      const list = tags
+                        .split(",")
+                        .map((x) => x.trim())
+                        .filter(Boolean);
+                      T(
+                        (list.includes(t)
+                          ? list.filter((a) => a !== t)
+                          : [...list, t]
+                        )
+                          .join(", ")
+                          .slice(0, 80),
+                      );
+                    }}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <label className="agree">
+                <input type="checkbox" required /> I’m 18+ and agree to the chat
+                rules.
+              </label>
+              <button className="accent wide">
+                Talk to a stranger <ArrowRight />
+              </button>
+              <button
+                type="button"
+                className="link"
+                onClick={() => open("rules")}
+              >
+                <ShieldCheck />
+                Chat rules & privacy
+              </button>
+            </form>
+          </div>
+          <footer>Matladukundham · UK Webs</footer>
+        </main>
       ) : (
-        <ChatRoom
-          myUserId={myUserId}
-          myNickname={sessionConfig.nickname}
-          tags={sessionConfig.tags}
-          soundEnabled={soundEnabled}
-          vibrateEnabled={vibrateEnabled}
-          onLeaveHome={() => setView('landing')}
-          onBanned={(ip, until) => {
-            setBanDetails({ ip, until });
-            setView('banned');
+        <main className="chat">
+          <header className="bar">
+            <button aria-label="Leave" onClick={() => leave()}>
+              <X />
+            </button>
+            <div className="person">
+              <strong>{r.name || "Stranger"}</strong>
+              <small>
+                {status === "chat"
+                  ? r.typing
+                    ? "Typing…"
+                    : "Connected"
+                  : status === "waiting"
+                    ? "Searching…"
+                    : "Chat ended"}
+              </small>
+            </div>
+            {feedback}
+            <button aria-label="Sound" onClick={() => S(!sound)}>
+              {sound ? <Volume2 /> : <VolumeX />}
+            </button>
+            {status === "chat" && (
+              <button aria-label="Report" onClick={() => open("report")}>
+                <Flag />
+              </button>
+            )}
+            {status !== "waiting" && (
+              <button className="accent" onClick={() => leave(true)}>
+                Next <SkipForward />
+              </button>
+            )}
+          </header>
+          {(game || invite) && (
+            <Game key={game ? "active" : "pending"} r={r} act={act} />
+          )}
+          {poll && (
+            <div className="row invite">
+              {poll.options.map((opt, i) => (
+                <button
+                  key={opt}
+                  className={poll.votes[p] === i ? "accent" : ""}
+                  onClick={() => act("vote", { x: i })}
+                >
+                  {opt}
+                  {poll.votes.every((x) => x != null)
+                    ? " · " + poll.votes.filter((v) => v === i).length
+                    : ""}
+                </button>
+              ))}
+              <button onClick={() => act("dismiss")}>
+                <X />
+              </button>
+            </div>
+          )}
+          <div className="thread">
+            {status !== "chat" ? (
+              <div className="empty">
+                <Globe2 />
+                <h2>
+                  {status === "waiting" ? "Finding a stranger…" : "Chat ended"}
+                </h2>
+                <p>
+                  {status === "waiting"
+                    ? "Waiting for another guest to join."
+                    : "Meet someone new whenever you’re ready."}
+                </p>
+                <button onClick={() => leave()}>Back home</button>
+              </div>
+            ) : (
+              <>
+                <small>Connected · Keep personal details private.</small>
+                {!!r.tags.length && (
+                  <small>Interests · {r.tags.join(", ")}</small>
+                )}
+                {r.messages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={m.p === p ? "bubble self" : "bubble"}
+                  >
+                    {m.gif ? (
+                      <img
+                        referrerPolicy="no-referrer"
+                        src={m.text}
+                        alt="GIF"
+                      />
+                    ) : (
+                      m.text
+                    )}
+                  </div>
+                ))}
+                <div ref={bottom} />
+              </>
+            )}
+          </div>
+          {status === "chat" && (
+            <form
+              className="compose"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (msg.trim()) act("send", { text: msg });
+              }}
+            >
+              <button
+                type="button"
+                aria-label="More"
+                onClick={() => open("more")}
+              >
+                <Plus />
+              </button>
+              <input
+                maxLength={500}
+                placeholder="Message…"
+                value={msg}
+                onChange={(e) => {
+                  type(e.target.value);
+                  if (Date.now() - last.current > 1600) {
+                    last.current = Date.now();
+                    act("typing");
+                  }
+                }}
+              />
+              <button
+                type="button"
+                aria-label="Games"
+                disabled={!!game || !!invite}
+                onClick={() => open("games")}
+              >
+                <Gamepad2 />
+              </button>
+              <button className="accent" aria-label="Send">
+                <Send />
+              </button>
+            </form>
+          )}
+        </main>
+      )}
+      {modal === "feedback" && <Feedback close={() => open("")} />}
+      {modal === "gif" && (
+        <GifVault
+          onClose={() => open("")}
+          onSelectGif={(text) => {
+            act("send", { text, gif: true });
+            open("");
           }}
         />
       )}
-    </div>
+      {modal && !["feedback", "gif"].includes(modal) && (
+        <div
+          className="veil"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) open("");
+          }}
+        >
+          {modal === "games" ? (
+            <Centre
+              close={() => open("")}
+              choose={(game) => {
+                act("invite", { game });
+                open("");
+              }}
+            />
+          ) : (
+            <section className="panel stack">
+              <div className="bar">
+                <h2>
+                  {
+                    {
+                      more: "Chat extras",
+                      report: "Report & leave",
+                      rules: "Chat rules & privacy",
+                    }[modal]
+                  }
+                </h2>
+                <button onClick={() => open("")}>
+                  <X />
+                </button>
+              </div>
+              {modal === "more" && (
+                <>
+                  <button
+                    onClick={() => {
+                      act("poll");
+                      open("");
+                    }}
+                  >
+                    Start a poll
+                  </button>
+                  {import.meta.env.VITE_GIPHY_KEY && (
+                    <button onClick={() => open("gif")}>GIFs & stickers</button>
+                  )}
+                  <div className="row">
+                    {["👋", "😂", "❤️", "✨", "😅", "😊"].map((x) => (
+                      <button
+                        key={x}
+                        onClick={() => {
+                          type(msg + x);
+                          open("");
+                        }}
+                      >
+                        {x}
+                      </button>
+                    ))}
+                  </div>
+                  {theme}
+                </>
+              )}
+              {modal === "report" && (
+                <>
+                  <p>The last six messages will go to a moderator.</p>
+                  {["Harassment", "Spam", "Unsafe content", "Other"].map(
+                    (reason) => (
+                      <button
+                        key={reason}
+                        onClick={() => act("report", { reason })}
+                      >
+                        {reason}
+                      </button>
+                    ),
+                  )}
+                </>
+              )}
+              {modal === "rules" && (
+                <>
+                  <p>
+                    Adults only. Be respectful. No harassment, sexual content,
+                    spam or requests for private information. Use the flag to
+                    report and leave.
+                  </p>
+                  <p>
+                    The server temporarily stores up to 60 messages per room.
+                    Inactive rooms are cleaned on later joins. Reports include
+                    the last six messages. Feedback and reports are cleaned
+                    after 30 days on later joins.
+                  </p>
+                  <p>
+                    We use a network identifier derived from your IP for
+                    moderation. Hosting providers may log requests. GIFs use
+                    GIPHY when enabled.
+                  </p>
+                </>
+              )}
+            </section>
+          )}
+        </div>
+      )}
+      {err && (
+        <div className="toast" role="alert">
+          {err}
+        </div>
+      )}
+    </>
   );
 }

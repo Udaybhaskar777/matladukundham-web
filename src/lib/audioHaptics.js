@@ -24,7 +24,7 @@ function playTone(freq, type, duration, gainLevel = 0.08, soundEnabled = true) {
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + duration);
-  } catch (e) {}
+  } catch {}
 }
 
 export function triggerHaptic(vibrateEnabled = true) {

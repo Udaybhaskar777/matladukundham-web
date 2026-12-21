@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Search } from 'lucide-react';
 
-const GIPHY_API_KEY = 'MD6rWdoJ7SJP70gpWgf4vcW857EURENb';
+const GIPHY_API_KEY = import.meta.env.VITE_GIPHY_KEY;
 
 export default function GifVault({ onSelectGif, onClose }) {
   const [query, setQuery] = useState('');
@@ -88,7 +88,7 @@ export default function GifVault({ onSelectGif, onClose }) {
             {tab}
           </button>
         ))}
-        {['Brahmi', 'Telugu', 'Laugh', 'Love', 'Bye'].map((chip) => (
+        {['Hello', 'Wow', 'Laugh', 'Love', 'Bye'].map((chip) => (
           <button
             key={chip}
             type="button"
@@ -108,7 +108,7 @@ export default function GifVault({ onSelectGif, onClose }) {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search (brahmi, telugu, laugh, hi)..."
+            placeholder="Search (hello, wow, laugh, hi)..."
             className="w-full pl-8 pr-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-xs outline-none focus:border-rose-600"
           />
         </div>
